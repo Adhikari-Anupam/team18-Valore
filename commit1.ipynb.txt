@@ -1,0 +1,142 @@
+
+import pandas as pd
+import numpy as np
+
+# ==========================================
+# NEPAL CLIMATE DATA ANALYSIS
+# Initial Development - Phase 1
+# ==========================================
+
+# 1. Load weather dataset
+
+df = pd.read_csv("weather_data.csv")
+
+print("Dataset successfully loaded!")
+print("Total records:", len(df))
+
+# 2. Initial data exploration
+
+print("\nFirst 10 records:")
+print(df.head(10))
+
+print("\nDataset structure:")
+print(df.info())
+
+print("\nStatistical summary:")
+print(df.describe())
+
+# 3. Data cleaning
+
+df.columns = df.columns.str.lower().str.strip()
+
+df = df.drop_duplicates()
+
+# Check missing values
+print("\nMissing values per column:")
+print(df.isnull().sum())
+
+# Handle missing numerical values
+numeric_columns = df.select_dtypes(
+    include=np.number
+).columns
+
+df[numeric_columns] = df[numeric_columns].fillna(
+    df[numeric_columns].median()
+)
+
+# 4. Date processing
+
+df["date"] = pd.to_datetime(
+    df["date"], errors="coerce"
+)
+
+df = df.dropna(subset=["date"])
+
+df["year"] = df["date"].dt.year
+df["month"] = df["date"].dt.month
+df["day"] = df["date"].dt.day
+
+# 5. Temperature analysis
+
+temperature_by_location = df.groupby(
+    "location"
+)["temperature"].agg(
+    ["mean", "min", "max", "std"]
+)
+
+print("\nTemperature analysis by location:")
+print(temperature_by_location)
+
+# 6. Rainfall analysis
+
+rainfall_by_location = df.groupby(
+    "location"
+)["rainfall"].agg(
+    ["mean", "sum", "max"]
+)
+
+print("\nRainfall analysis:")
+print(rainfall_by_location)
+
+# 7. Monthly climate patterns
+
+monthly_climate = df.groupby("month").agg(
+    average_temperature=("temperature", "mean"),
+    average_rainfall=("rainfall", "mean")
+)
+
+print("\nMonthly climate patterns:")
+print(monthly_climate)
+
+# 8. Identify unusual weather observations
+
+temperature_threshold = df["temperature"].quantile(0.95)
+
+extreme_temperature = df[
+    df["temperature"] > temperature_threshold
+]
+
+print("\nUnusually high temperature observations:")
+print(extreme_temperature.head())
+
+rainfall_threshold = df["rainfall"].quantile(0.95)
+
+extreme_rainfall = df[
+    df["rainfall"] > rainfall_threshold
+]
+
+print("\nHeavy rainfall observations:")
+print(extreme_rainfall.head())
+
+# 9. Prepare data for future ML development
+
+features = [
+    "temperature",
+    "rainfall"
+]
+
+ml_dataset = df[features].copy()
+
+ml_dataset["month"] = df["month"]
+
+print("\nInitial ML feature dataset:")
+print(ml_dataset.head())
+
+# 10. Export processed datasets
+
+df.to_csv(
+    "processed_nepal_weather.csv",
+    index=False
+)
+
+monthly_climate.to_csv(
+    "monthly_climate_analysis.csv"
+)
+
+temperature_by_location.to_csv(
+    "temperature_location_analysis.csv"
+)
+
+print("\n================================")
+print("INITIAL ANALYSIS COMPLETED")
+print("================================")
