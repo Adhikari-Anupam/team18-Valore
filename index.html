@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KTM CoolMap — prototype</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- hatch pattern for "data unavailable" cells, referenced from CSS -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#e5e7eb"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#6b7280" stroke-width="1.6"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header>
+  <div class="brand">
+    <h1>KTM CoolMap</h1>
+    <span class="sub">Central Kathmandu heat &amp; cooling-planning prototype · preliminary, not validated</span>
+  </div>
+  <div id="status" class="status-bar" aria-label="Data status" aria-live="polite"></div>
+</header>
+
+<div id="banner" class="banner" role="note"></div>
+
+<main>
+  <div id="map" role="region" aria-label="Map of central Kathmandu with heat, vegetation and opportunity layers"></div>
+  <aside aria-label="Details panel">
+    <div class="aud-wrap">
+      <button type="button" id="plan-btn" class="btn-plan">Plan a site <span aria-hidden="true">→</span><small>Preliminary guidance for a home, school or institution plot</small></button>
+      <div class="label">View for</div>
+      <div id="audience" class="seg" role="radiogroup" aria-label="Audience">
+        <button type="button" role="radio" data-aud="municipality" aria-checked="true">Municipality &amp; community</button>
+        <button type="button" role="radio" data-aud="residents" aria-checked="false">Residents</button>
+        <button type="button" role="radio" data-aud="home" aria-checked="false">Home planning</button>
+        <button type="button" role="radio" data-aud="schools" aria-checked="false">Schools &amp; institutions</button>
+      </div>
+    </div>
+
+    <section id="selected" class="card" aria-live="polite" aria-label="Selected area"></section>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="list" aria-selected="true">Areas</button>
+      <button role="tab" data-tab="weather" aria-selected="false">Weather</button>
+      <button role="tab" data-tab="about" aria-selected="false">Data &amp; method</button>
+    </nav>
+    <section id="tab-list" class="tab">
+      <p id="list-head" class="list-head"></p>
+      <div id="list" class="list"></div>
+      <p id="osm-note" class="small muted"></p>
+    </section>
+    <section id="tab-weather" class="tab" hidden>
+      <div id="weather">Loading Open-Meteo forecast…</div>
+    </section>
+    <section id="tab-about" class="tab" hidden>
+      <div id="about"></div>
+    </section>
+    <section id="planner" class="planner" hidden aria-labelledby="pl-title">
+      <div class="pl-head">
+        <h2 id="pl-title">Plan a site</h2>
+        <button type="button" id="pl-close" class="btn-ghost">← Back to city map</button>
+      </div>
+      <p class="small muted">Enter what you know about a plot to get <b>preliminary planning guidance</b>. Everything is optional; missing details make the guidance more general. Nothing you enter leaves this page.</p>
+
+      <fieldset class="pl-box">
+        <legend>1 · Choose the site</legend>
+        <div class="pl-row">
+          <button type="button" id="pl-pick" class="btn-primary">Click a location on the map</button>
+        </div>
+        <label for="pl-q" class="pl-lbl">…or search mapped places, schools and green spaces</label>
+        <input id="pl-q" type="search" autocomplete="off" placeholder="e.g. Thamel, Lazimpat, a school or park name" aria-describedby="pl-search-note" aria-controls="pl-results">
+        <div id="pl-results" class="pl-results"></div>
+        <p id="pl-search-note" class="small muted"></p>
+        <div id="pl-site" class="pl-site" aria-live="polite"></div>
+      </fieldset>
+
+      <fieldset class="pl-box" id="pl-form">
+        <legend>2 · Plot details <span class="tag user">YOUR ENTRY</span></legend>
+        <div class="pl-grid">
+          <label>Intended use
+            <select id="pl-use"><option value="home">Home</option><option value="school">School</option><option value="institution">Institution</option><option value="other">Other</option></select></label>
+          <label>Units
+            <select id="pl-units"><option value="m">metres</option><option value="ft">feet</option></select></label>
+          <label>Plot width <span class="u"></span><input id="pl-w" type="number" min="0" step="0.1" inputmode="decimal"><span class="err" id="pl-w-err"></span></label>
+          <label>Plot depth <span class="u"></span><input id="pl-d" type="number" min="0" step="0.1" inputmode="decimal"><span class="err" id="pl-d-err"></span></label>
+          <label class="span2">Which plot edge faces the road?
+            <select id="pl-edge"><option value="">Not sure</option><option value="width">A width edge (width runs along the road)</option><option value="depth">A depth edge (depth runs along the road)</option></select></label>
+        </div>
+
+        <div class="pl-orient">
+          <div>
+            <div class="pl-lbl" id="pl-compass-lbl">Road direction — compass bearing from the plot <b>toward the road</b></div>
+            <svg id="pl-compass" viewBox="0 0 120 120" role="slider" tabindex="0" aria-labelledby="pl-compass-lbl" aria-valuemin="0" aria-valuemax="359" aria-valuetext="not set"></svg>
+            <div class="pl-dirs" role="group" aria-label="Set compass direction">
+              <button type="button" data-b="0">N</button><button type="button" data-b="45">NE</button><button type="button" data-b="90">E</button><button type="button" data-b="135">SE</button>
+              <button type="button" data-b="180">S</button><button type="button" data-b="225">SW</button><button type="button" data-b="270">W</button><button type="button" data-b="315">NW</button>
+            </div>
+            <label class="pl-inline">Bearing <input id="pl-bearing" type="number" min="0" max="359" step="1" inputmode="numeric"> ° <button type="button" id="pl-bearing-clear" class="btn-ghost small">clear</button></label>
+            <span class="err" id="pl-bearing-err"></span>
+            <p class="small muted">Stand on the plot facing the road: the direction you face. Drag the arrow, use arrow keys, or pick a direction.</p>
+            <label class="pl-check"><input type="checkbox" id="pl-north"> I set this using real north (map north-up or a phone compass)</label>
+          </div>
+          <figure class="pl-sketch">
+            <svg id="pl-svg" viewBox="0 0 260 260" role="img" aria-label="Plot sketch"></svg>
+            <figcaption class="small muted">Sketch from your entries (north up). Not a survey.</figcaption>
+          </figure>
+        </div>
+
+        <div class="pl-grid">
+          <label>Road width <span class="u"></span><input id="pl-roadw" type="number" min="0" step="0.1" placeholder="if known"><span class="err" id="pl-roadw-err"></span></label>
+          <label>Floors (planned/existing)<input id="pl-floors" type="number" min="1" step="1" placeholder="if known"><span class="err" id="pl-floors-err"></span></label>
+          <label>…or building height <span class="u"></span><input id="pl-height" type="number" min="0" step="0.1" placeholder="if known"><span class="err" id="pl-height-err"></span></label>
+          <label>On the plot now
+            <select id="pl-onsite"><option value="">Not sure</option><option value="empty">Empty / open ground</option><option value="trees">Existing trees</option><option value="building">Existing building</option><option value="both">Building and trees</option></select></label>
+        </div>
+        <div class="pl-lbl">Beyond each edge (neighbours, walls, trees)</div>
+        <div class="pl-grid pl-nb">
+          <label>Road edge (across the road)<select id="pl-nb-road"></select></label>
+          <label>Back edge<select id="pl-nb-back"></select></label>
+          <label>Left side <small>(facing the road)</small><select id="pl-nb-left"></select></label>
+          <label>Right side <small>(facing the road)</small><select id="pl-nb-right"></select></label>
+        </div>
+        <div class="pl-lbl">Priorities <small class="muted">(none ticked = balanced)</small></div>
+        <div class="pl-prio">
+          <label class="pl-check"><input type="checkbox" name="pl-prio" value="shade"> Summer shade</label>
+          <label class="pl-check"><input type="checkbox" name="pl-prio" value="winter"> Winter sunlight</label>
+          <label class="pl-check"><input type="checkbox" name="pl-prio" value="vent"> Cross-ventilation</label>
+          <label class="pl-check"><input type="checkbox" name="pl-prio" value="outdoor"> Outdoor comfort</label>
+        </div>
+        <label class="pl-lbl" for="pl-notes">Notes (optional — please no names, phone numbers or addresses)</label>
+        <textarea id="pl-notes" rows="2" maxlength="500"></textarea>
+      </fieldset>
+
+      <div id="pl-missing"></div>
+      <article id="pl-report" class="pl-report" aria-live="polite"></article>
+    </section>
+  </aside>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/osmtogeojson@3.0.0-beta.5/osmtogeojson.js"></script>
+<script src="app.js"></script>
+<script src="planner.js"></script>
+</body>
+</html>
